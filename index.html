@@ -67,9 +67,6 @@ textarea { min-height: 84px; resize: vertical; }
 .entrada .lado p { max-width: 46ch; margin-top: 20px; font-size: 18px; }
 .entrada form { align-self: center; padding: var(--espacio); display: grid; gap: 18px; max-width: 460px; width: 100%; justify-self: center; }
 .entrada .derecha { background: var(--papel); display: grid; }
-.modo { display: grid; grid-template-columns: 1fr 1fr; border: 1.5px solid var(--tinta); border-radius: 6px; overflow: hidden; }
-.modo button { border: 0; background: none; padding: 10px; font-weight: 650; }
-.modo button[aria-pressed=true] { background: var(--tinta); color: #fff; }
 
 /* Cabecera */
 .cab { background: var(--rojo); color: #fff; position: relative; z-index: 20; }
@@ -247,6 +244,10 @@ table { border-collapse: separate; border-spacing: 0; width: 100%; }
 .aro b { font-size: 42px; font-weight: 820; font-stretch: 116%; line-height: 1.05; }
 .senal.cumplido, .senal.tarde { background: linear-gradient(var(--verde-suave), var(--verde-suave)) left / 100% 100% no-repeat var(--fondo); }
 
+.con-ojo { position: relative; display: block; } .con-ojo input { padding-right: 48px !important; }
+.ojo { position: absolute; right: 2px; top: 2px; bottom: 2px; width: 42px; border: 0; background: none; display: grid; place-content: center; color: var(--gris); border-radius: 5px; }
+.ojo:hover { color: var(--tinta); } .ojo .raya { stroke-dasharray: 23; transition: stroke-dashoffset .25s ease; } .ojo[aria-pressed=true] .raya { stroke-dashoffset: 23; }
+
 /* Ingreso y espera */
 .entrada .lado { position: relative; isolation: isolate; }
 .rueda { position: absolute; z-index: -1; width: min(45vw, 60vh, 620px); right: -5vw; top: -5vh; overflow: visible; }
@@ -410,7 +411,7 @@ window.CONFIG = {
   const svg = (n, d, c) => `<svg class="${c}" viewBox="0 0 ${n} ${n}" aria-hidden="true">${d}</svg>`;
   window.LOGOS = {
     estado: e => svg(24, ESTADO[e], 's e-' + e), proceso: p => svg(48, L[elegir(p, P, 'general')], 'ml'), cargo: c => svg(48, L[elegir(c, K, 'persona')], 'ml'),
-    nav: k => svg(24, NAV[k], 'ni'), crudo: k => L[k], sello, nombres: Object.keys(L), de: k => svg(48, L[k], 'ml')
+    nav: k => svg(24, NAV[k], 'ni'), ojo: () => svg(24, `<path ${o} d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3.200" fill="currentColor"/><path class="raya" d="M4 20L20 4" ${o}/>`, 'ni'), crudo: k => L[k], sello, nombres: Object.keys(L), de: k => svg(48, L[k], 'ml')
   };
 })();
 </script>
@@ -725,7 +726,7 @@ window.CONFIG = {
       c.mes = aFecha(c.fecha_limite).getMonth(); c.faltan = dias(x.hoy, c.fecha_limite);
       c.estado = c.ejecutado_el ? (c.ejecutado_el > c.fecha_limite ? 'tarde' : 'cumplido') : c.faltan < 0 ? 'vencido' : c.faltan <= C.DIAS_AVISO ? 'proximo' : 'programado';
     });
-    D = { hoy: x.hoy, yo: M.get(x.yo), miembros: x.miembros, M, act: A, comp, notas: x.notas };
+    D = { hoy: x.hoy, claveAsignada: x.clave_asignada, yo: M.get(x.yo), miembros: x.miembros, M, act: A, comp, notas: x.notas };
   }
   const hecho = c => !!c.ejecutado_el;
   function resumen(cs) {
@@ -744,25 +745,21 @@ window.CONFIG = {
   function avisar(t, mal) { const p = document.createElement('p'); p.textContent = t; if (mal) p.className = 'mal'; $('#avisos').replaceChildren(p); setTimeout(() => p.remove(), mal ? 7000 : 3500); }
 
   /* ---------- Ingreso ---------- */
-  let modo = 'ingresar';
+  const campoClave = (t, n, auto, nota, min) => `<label class="c">${t}<span class="con-ojo"><input name="${n}" type="password" required ${min ? 'minlength="8"' : ''} autocomplete="${auto}" spellcheck="false" autocapitalize="none"><button type="button" class="ojo" data-a="ojo" aria-label="Mostrar la clave" aria-pressed="false">${LOGOS.ojo()}</button></span>${nota ? `<small>${nota}</small>` : ''}</label>`;
   function verIngreso(err, u) {
     document.title = 'Cronograma SST, Universidad del Norte';
     $('#raiz').innerHTML = `<div class="entrada"><section class="lado marca">${rueda()}<img src="${LOGO}" alt="Universidad del Norte" width="331" height="92">
       <div><h1>Cronograma de SST ${C.ANIO}</h1><p>Los compromisos del equipo de Seguridad y Salud en el Trabajo: qué toca, cuándo vence y qué ya se cumplió.</p></div>
       </section>
-      <section class="derecha"><form data-forma="${modo}" autocomplete="on"><h2>${modo === 'ingresar' ? 'Ingresa con tu usuario' : 'Activa tu acceso'}</h2>
-      <div class="modo"><button type="button" data-a="modo" data-v="ingresar" aria-pressed="${modo === 'ingresar'}">Ya tengo clave</button><button type="button" data-a="modo" data-v="activar" aria-pressed="${modo === 'activar'}">Es mi primera vez</button></div>
+      <section class="derecha"><form data-forma="ingresar" autocomplete="on"><h2>Ingresa con tu usuario</h2>
       ${err ? `<p class="error" role="alert">${h(err)}</p>` : ''}
       <label class="c">Usuario<input name="usuario" required autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="nombre.apellido" value="${h(u)}"></label>
-      ${modo === 'activar' ? `<label class="c">Código de acceso<input name="codigo" required autocomplete="off" autocapitalize="characters" spellcheck="false"><small>Te lo entrega el administrador y sirve una sola vez.</small></label>
-      <label class="c">Crea tu clave<input name="clave" type="password" required minlength="8" autocomplete="new-password"><small>Mínimo 8 caracteres.</small></label>
-      <label class="c">Repite la clave<input name="clave2" type="password" required autocomplete="new-password"></label>`
-        : `<label class="c">Clave<input name="clave" type="password" required autocomplete="current-password"></label>`}
-      <button class="b fuerte principal">${modo === 'ingresar' ? 'Ingresar' : 'Activar e ingresar'}</button>
-      ${modo === 'ingresar' ? '<p class="suave">Si olvidaste la clave, pide al administrador un código nuevo y entra por «Es mi primera vez».</p>' : ''}</form></section></div>`;
+      ${campoClave('Clave', 'clave', 'current-password')}
+      <button class="b fuerte principal">Ingresar</button>
+      <p class="suave">Tu usuario y tu clave te los entrega el administrador del equipo. Si la olvidaste, pídele una nueva.</p></form></section></div>`;
     MOVER.rueda();
   }
-  function cerrarSesion() { S.token = null; D = null; guardado.poner(null); cerrarPanel(); modo = 'ingresar'; MOVER.cambio(() => verIngreso()); }
+  function cerrarSesion() { S.token = null; D = null; Object.assign(S, { vista: 'tablero', alcance: 'mios', grupo: 'actividad', menu: null, hist: null, sinAviso: false, f: { q: '', resp: '', proc: '', est: '', mes: '' }, histF: { q: '', quien: '' } }); guardado.poner(null); cerrarPanel(); MOVER.cambio(() => verIngreso()); }
   async function entrar(token) {
     S.token = token; guardado.poner(token);
     if (!$('.entrada')) $('#raiz').innerHTML = `<div class="espera marca"><img src="${LOGO}" alt="Universidad del Norte" width="331" height="92">${cargador()}<p>Cargando el cronograma</p></div>`;
@@ -831,7 +828,7 @@ window.CONFIG = {
     const sig = [...porAct.values()], gs = sig.length ? `<div class="grupo"><span>Lo siguiente de cada actividad</span></div><ul>${sig.map(x => fila(x[0], todos, x.length - 1)).join('')}</ul>` : '';
     const g = (t, l, max) => l.length ? `<div class="grupo"><span>${t}</span><span class="suave">${l.length}</span></div><ul>${l.slice(0, max).map(c => fila(c, todos)).join('')}</ul>` : '';
     const sin = D.act.filter(a => !a.resp);
-    return `${sin.length ? `<section class="hoja asignar"><div><h3>${plural(sin.length, 'actividad no tiene', 'actividades no tienen')} responsable</h3><p class="suave">Mientras no se asignen, no aparecen en el tablero de nadie.</p></div><button class="b" data-a="asignar">Asignar responsables</button></section>` : ''}
+    return `${D.claveAsignada && !S.sinAviso ? `<section class="hoja asignar"><div><h3>Estás usando la clave que te asignó el administrador</h3><p class="suave">Si quieres una que solo conozcas tú, cámbiala cuando quieras.</p></div><div class="acciones"><button class="b" data-a="clave">Cambiar mi clave</button><button class="texto" data-a="despues">Ahora no</button></div></section>` : ''}${sin.length ? `<section class="hoja asignar"><div><h3>${plural(sin.length, 'actividad no tiene', 'actividades no tienen')} responsable</h3><p class="suave">Mientras no se asignen, no aparecen en el tablero de nadie.</p></div><button class="b" data-a="asignar">Asignar responsables</button></section>` : ''}
       <div class="dos"><section><div class="titulo"><h2>Compromisos</h2>${mios().length ? `<div class="seg"><button data-a="alcance" data-v="mios" aria-pressed="${!todos}">Míos</button><button data-a="alcance" data-v="todos" aria-pressed="${todos}">Todo el equipo</button></div>` : ''}</div>
       <div class="hoja">${g('Vencidos', v, 20) + g('Próximos a vencer', p, 20) + gs + g('Cumplidos hace poco', r, 5) || '<p class="vacio">Todavía no hay compromisos. Crea la primera actividad desde Cronograma.</p>'}</div></section>
       <section><div class="titulo"><h2>Cómo va el equipo</h2></div><ul class="hoja">${D.miembros.filter(m => m.activo).map(m => {
@@ -902,8 +899,8 @@ window.CONFIG = {
   function equipo() {
     const ad = D.yo.es_admin;
     return `<div class="titulo" style="margin:0"><h2>Equipo de SST</h2>${ad ? '<button class="b fuerte" data-a="miembro">Agregar persona</button>' : ''}</div>
-      <div class="hoja desliza"><table class="tabla"><thead><tr><th>Nombre</th><th>Cargo</th><th>Usuario</th><th>Acceso</th>${ad ? '<th></th>' : ''}</tr></thead><tbody>${D.miembros.map(m => `<tr><td><span class="con-ml">${logoDe(m)}<span><b>${h(m.nombre)}</b>${m.es_admin ? '<br><span class="suave">Administra el equipo</span>' : ''}</span></span></td><td>${h(m.cargo)}</td><td>${h(m.usuario)}</td><td>${!m.activo ? 'Sin acceso' : m.codigo_pendiente ? 'Código entregado, falta activarlo' : m.con_clave ? 'Activo' : 'Falta darle su código'}</td>${ad ? `<td><div class="acciones">${m.activo && m.id !== D.yo.id ? `<button class="b chico" data-a="codigo" data-v="${m.id}">${m.con_clave ? 'Restablecer clave' : 'Generar código'}</button>` : ''}<button class="b chico" data-a="miembro" data-v="${m.id}">Editar</button></div></td>` : ''}</tr>`).join('')}</tbody></table></div>
-      <p class="suave">${ad ? 'Para que alguien entre por primera vez, genera su código y entrégaselo junto con su usuario. Con eso crea su propia clave, que nadie más ve.' : 'Para agregar personas o recuperar una clave, habla con un administrador del equipo.'}</p>`;
+      <div class="hoja desliza"><table class="tabla"><thead><tr><th>Nombre</th><th>Cargo</th><th>Usuario</th><th>Acceso</th>${ad ? '<th></th>' : ''}</tr></thead><tbody>${D.miembros.map(m => `<tr><td><span class="con-ml">${logoDe(m)}<span><b>${h(m.nombre)}</b>${m.es_admin ? '<br><span class="suave">Administra el equipo</span>' : ''}</span></span></td><td>${h(m.cargo)}</td><td>${h(m.usuario)}</td><td>${!m.activo ? 'Sin acceso' : m.con_clave ? 'Puede ingresar' : 'Falta asignarle clave'}</td>${ad ? `<td><div class="acciones">${m.id === D.yo.id ? '<button class="b chico" data-a="clave">Cambiar mi clave</button>' : m.activo ? `<button class="b chico ${m.con_clave ? '' : 'fuerte'}" data-a="asignar-clave" data-v="${m.id}">${m.con_clave ? 'Cambiar clave' : 'Asignar clave'}</button>` : ''}<button class="b chico" data-a="miembro" data-v="${m.id}">Editar</button></div></td>` : ''}</tr>`).join('')}</tbody></table></div>
+      <p class="suave">${ad ? 'Asígnale una clave a cada persona y entrégasela con su usuario. Después, cada quien puede cambiarla desde su nombre, arriba a la derecha, en «Cambiar mi clave».' : 'Puedes cambiar tu clave desde tu nombre, arriba a la derecha. Para agregar personas o recuperar una clave, habla con un administrador del equipo.'}</p>`;
   }
 
   /* ---------- Panel lateral ---------- */
@@ -952,7 +949,12 @@ window.CONFIG = {
     abrir(`${cabeza(id ? 'Editar persona' : 'Agregar persona')}<form class="forma" data-forma="miembro" data-id="${id || ''}"><label class="c">Nombre<input name="nombre" required value="${h(m.nombre)}"></label><label class="c">Cargo<input name="cargo" value="${h(m.cargo)}"></label><label class="c">Usuario para ingresar<input name="usuario" required autocapitalize="none" spellcheck="false" value="${h(m.usuario)}" placeholder="nombre.apellido"><small>Sin espacios ni tildes.</small></label>
       <div class="fichas"><label class="ficha"><input type="checkbox" name="es_admin" ${m.es_admin ? 'checked' : ''}><span>Administra el equipo</span></label>${id ? `<label class="ficha"><input type="checkbox" name="activo" ${m.activo ? 'checked' : ''}><span>Puede ingresar</span></label>` : ''}</div><div><button class="b fuerte">${id ? 'Guardar cambios' : 'Agregar persona'}</button></div></form>`);
   }
-  function verClave() { abrir(`${cabeza('Cambiar mi clave')}<form class="forma" data-forma="clave"><input type="text" name="u" value="${h(D.yo.usuario)}" autocomplete="username" hidden><label class="c">Clave actual<input type="password" name="actual" required autocomplete="current-password"></label><label class="c">Clave nueva<input type="password" name="nueva" required minlength="8" autocomplete="new-password"><small>Mínimo 8 caracteres.</small></label><label class="c">Repite la clave nueva<input type="password" name="nueva2" required autocomplete="new-password"></label><div><button class="b fuerte">Cambiar clave</button></div></form>`); }
+  function verAsignarClave(id) {
+    const m = D.M.get(id);
+    abrir(`${cabeza((m.con_clave ? 'Cambiar la clave de ' : 'Asignar clave a ') + m.nombre, 'Usuario: ' + h(m.usuario), logoDe(m))}<form class="forma" data-forma="asignar-clave" data-id="${id}" autocomplete="off">${campoClave('Clave', 'clave', 'new-password', 'Mínimo 8 caracteres. Evita usar la cédula o la misma clave para todos.', true)}
+      ${m.con_clave ? '<p class="suave">La clave anterior deja de servir y, si tiene la página abierta, tendrá que ingresar de nuevo.</p>' : ''}<div class="acciones"><button class="b fuerte">Guardar clave</button><button type="button" class="b" data-a="sugerir">Sugerir una clave</button></div></form>`);
+  }
+  function verClave() { abrir(`${cabeza('Cambiar mi clave')}<form class="forma" data-forma="clave"><input type="text" name="u" value="${h(D.yo.usuario)}" autocomplete="username" hidden>${campoClave('Clave actual', 'actual', 'current-password') + campoClave('Clave nueva', 'nueva', 'new-password', 'Mínimo 8 caracteres.', true) + campoClave('Repite la clave nueva', 'nueva2', 'new-password')}<div><button class="b fuerte">Cambiar clave</button></div></form>`); }
   function confirmar(t, sub, a, v, boton, atras) { abrir(`${cabeza(t)}<p>${h(sub)}</p><div class="acciones"><button class="b fuerte" data-a="${a}" data-v="${v}">${boton}</button><button class="b" ${atras}>Cancelar</button></div>`); }
 
   async function refrescar() { await cargar(); S.hist = null; pintar(); }
@@ -965,7 +967,7 @@ window.CONFIG = {
   /* ---------- Acciones ---------- */
   const informe = (tipo, id) => window.INFORMES.abrir(tipo, id);
   const ACC = {
-    modo: v => { const u = $('[name=usuario]').value; modo = v; const viva = $('.rueda'); verIngreso(null, u); if (viva) $('.rueda').replaceWith(viva); MOVER.forma(); },
+    despues: () => { S.sinAviso = true; pintar(); },
     vista: v => irA(v),
     menu: v => { S.menu = v; pintar(); }, salir: () => { con('cronograma_salir').catch(() => 0); cerrarSesion(); }, clave: verClave,
     alcance: v => { S.alcance = v; pintar(); MOVER.lista(); }, grupo: v => { S.grupo = v; pintar(); MOVER.cuadro(); },
@@ -979,30 +981,35 @@ window.CONFIG = {
     'quitar-si': async v => { const a = D.comp.find(x => x.id === v).act.id; await con('cronograma_quitar_compromiso', { p_id: v }); await refrescar(); verActividad(a); avisar('Fecha quitada'); },
     retirar: v => { const a = D.act.find(x => x.id === v); confirmar('Retirar del cronograma', `${a.nombre}. Sale del plan con sus ${plural(a.comp.length, 'fecha', 'fechas')} y deja de contar en los indicadores.`, 'retirar-si', v, 'Retirar actividad', `data-a="actividad" data-v="${v}"`); },
     'retirar-si': async v => { await con('cronograma_retirar_actividad', { p_id: v }); cerrarPanel(); await refrescar(); avisar('Actividad retirada'); },
-    codigo: async v => { const m = D.M.get(v), c = await con('cronograma_generar_codigo', { p_id: v }); await refrescar(); abrir(`${cabeza('Código de acceso para ' + m.nombre)}<p class="codigo">${h(c)}</p><p>Entrégale este código y su usuario, <b>${h(m.usuario)}</b>. En la página entra por «Es mi primera vez» y crea su clave. Vence en 15 días y solo se muestra ahora.</p><div><button class="b fuerte" data-a="copiar" data-v="${h(`Cronograma SST: ${location.origin}${location.pathname}\nUsuario: ${m.usuario}\nCódigo: ${c}\nEntra por "Es mi primera vez" y crea tu clave.`)}">Copiar mensaje</button></div>`); },
+    'asignar-clave': v => verAsignarClave(v),
+    sugerir: () => { const abc = 'abcdefghjkmnpqrstuvwxyz23456789', n = crypto.getRandomValues(new Uint32Array(10)), i = $('#panel [name=clave]'); i.value = [...n].map((x, k) => (k === 5 ? '-' : '') + abc[x % abc.length]).join(''); if (i.type === 'password') $('#panel .ojo').click(); i.focus(); },
     copiar: async v => { await navigator.clipboard.writeText(v); avisar('Mensaje copiado'); },
     'pdf-general': () => informe('general'), 'pdf-persona': () => informe('persona'), 'pdf-acta': v => informe('acta', v),
     excel: async () => { avisar('Preparando el Excel'); const hist = S.hist || await con('cronograma_ver_historial'); await window.INFORMES.excel(hist); avisar('Excel descargado'); }
   };
   // Un error de ingreso se muestra sin reiniciar la rueda
-  function falla(t, u) { const f = $('.entrada form'); if (!f) return verIngreso(t, u); let e = $('.error', f); if (!e) { e = document.createElement('p'); e.className = 'error'; e.setAttribute('role', 'alert'); $('.modo', f).after(e); } e.textContent = t; f.querySelectorAll('[type=password]').forEach(x => { x.value = ''; }); MOVER.negar(f); }
+  function falla(t, u) { const f = $('.entrada form'); if (!f) return verIngreso(t, u); let e = $('.error', f); if (!e) { e = document.createElement('p'); e.className = 'error'; e.setAttribute('role', 'alert'); $('h2', f).after(e); } e.textContent = t; f.querySelectorAll('[name=clave]').forEach(x => { x.value = ''; }); MOVER.negar(f); }
   const FORMA = {
     ingresar: async fd => { const r = await rpc('cronograma_ingresar', { p_usuario: fd.get('usuario'), p_clave: fd.get('clave') }); r.ok ? await entrar(r.token) : falla(r.error, fd.get('usuario')); },
-    activar: async fd => { if (fd.get('clave') !== fd.get('clave2')) return falla('Las dos claves no son iguales.', fd.get('usuario')); const r = await rpc('cronograma_activar', { p_usuario: fd.get('usuario'), p_codigo: fd.get('codigo'), p_clave: fd.get('clave') }); r.ok ? await entrar(r.token) : falla(r.error, fd.get('usuario')); },
     cumplir: async (fd, f) => { const d = Object.fromEntries(fd); d.participantes = fd.getAll('participantes'); d.id = f.dataset.id; const antes = hecho(D.comp.find(c => c.id === d.id)); await con('cronograma_guardar_compromiso', { d }); await refrescar(); verCompromiso(d.id, !antes); if (!antes) document.querySelectorAll(`#raiz [data-v="${d.id}"]`).forEach(x => x.classList.add('nuevo')); avisar(antes ? 'Registro actualizado' : 'Marcado como cumplido'); },
     fecha: async (fd, f) => { await con('cronograma_guardar_compromiso', { d: { id: f.dataset.id, fecha_limite: fd.get('fecha_limite') } }); await refrescar(); verCompromiso(f.dataset.id); avisar('Fecha guardada'); },
     actividad: async (fd, f) => { const d = { nombre: fd.get('nombre'), proceso: fd.get('proceso'), responsable_id: fd.get('responsable_id'), observaciones: fd.get('observaciones') }; if (f.dataset.id) d.id = f.dataset.id; else { d.anio = C.ANIO; d.fechas = fechasDe(fd); } const id = await con('cronograma_guardar_actividad', { d }); await refrescar(); verActividad(id); avisar(d.id ? 'Cambios guardados' : 'Actividad creada'); },
     programar: async (fd, f) => { const fechas = fechasDe(fd); if (!fechas.length) return avisar('Elige al menos un mes.', true); await con('cronograma_guardar_actividad', { d: { id: f.dataset.id, fechas } }); await refrescar(); verActividad(f.dataset.id); avisar('Fechas agregadas'); },
     asignar: async fd => { for (const [id, r] of fd) if (r) await con('cronograma_guardar_actividad', { d: { id, responsable_id: r } }); cerrarPanel(); await refrescar(); avisar('Responsables guardados'); },
     nota: async (fd, f) => { if (!fd.get('texto').trim()) return; await con('cronograma_anotar', { p_actividad: f.dataset.act, p_compromiso: f.dataset.comp || null, p_texto: fd.get('texto') }); await refrescar(); f.dataset.comp ? verCompromiso(f.dataset.comp) : verActividad(f.dataset.act); avisar('Nota guardada'); },
-    miembro: async (fd, f) => { const id = f.dataset.id; await con('cronograma_guardar_miembro', { d: { id, nombre: fd.get('nombre'), cargo: fd.get('cargo'), usuario: fd.get('usuario'), es_admin: fd.has('es_admin'), activo: id ? fd.has('activo') : true } }); cerrarPanel(); await refrescar(); avisar('Persona guardada'); },
-    clave: async fd => { if (fd.get('nueva') !== fd.get('nueva2')) return avisar('Las dos claves nuevas no son iguales.', true); const r = await con('cronograma_cambiar_clave', { p_actual: fd.get('actual'), p_nueva: fd.get('nueva') }); if (!r.ok) return avisar(r.error, true); cerrarPanel(); avisar('Clave cambiada'); },
+    miembro: async (fd, f) => { const id = f.dataset.id, creado = await con('cronograma_guardar_miembro', { d: { id, nombre: fd.get('nombre'), cargo: fd.get('cargo'), usuario: fd.get('usuario'), es_admin: fd.has('es_admin'), activo: id ? fd.has('activo') : true } }); await refrescar(); id ? cerrarPanel() : verAsignarClave(creado); avisar(id ? 'Persona guardada' : 'Persona agregada. Asígnale su clave.'); },
+    'asignar-clave': async (fd, f) => {
+      const id = f.dataset.id, clave = fd.get('clave'); await con('cronograma_asignar_clave', { p_id: id, p_clave: clave }); await refrescar(); const m = D.M.get(id);
+      abrir(`${cabeza('Clave guardada', h(m.nombre) + ' ya puede ingresar.', logoDe(m))}<dl class="datos"><dt>Usuario</dt><dd><b>${h(m.usuario)}</b></dd><dt>Clave</dt><dd><b>${h(clave)}</b></dd></dl><p>Cópiala ahora: por seguridad no se puede volver a consultar. Si se pierde, asígnale otra.</p><div class="acciones"><button class="b fuerte" data-a="copiar" data-v="${h(`Cronograma SST: ${location.origin}${location.pathname}\nUsuario: ${m.usuario}\nClave: ${clave}\nPuedes cambiarla cuando quieras: toca tu nombre, arriba a la derecha, y elige "Cambiar mi clave".`)}">Copiar mensaje</button><button class="b" data-a="cerrar">Listo</button></div>`); avisar('Clave guardada');
+    },
+    clave: async fd => { if (fd.get('nueva') !== fd.get('nueva2')) return avisar('Las dos claves nuevas no son iguales.', true); const r = await con('cronograma_cambiar_clave', { p_actual: fd.get('actual'), p_nueva: fd.get('nueva') }); if (!r.ok) return avisar(r.error, true); cerrarPanel(); await refrescar(); avisar('Clave cambiada'); },
     informe: (fd, f) => window.INFORMES.generar(fd, f)
   };
   document.addEventListener('click', async e => {
     if (e.target.matches('[data-velo]') && !$('#panel form')) return cerrarPanel();
     const b = e.target.closest('[data-a]'), abierto = S.menu;
     if (abierto && D && !(b && b.dataset.a === 'menu' && b.dataset.v !== abierto)) { S.menu = null; pintar(); if (b && b.dataset.a === 'menu') return; }
+    if (b && b.dataset.a === 'ojo') { const i = b.parentNode.querySelector('input'), ver = i.type === 'password'; i.type = ver ? 'text' : 'password'; b.setAttribute('aria-pressed', ver); b.setAttribute('aria-label', ver ? 'Ocultar la clave' : 'Mostrar la clave'); return; }
     if (!b || !ACC[b.dataset.a]) return;
     b.disabled = true;
     try { await ACC[b.dataset.a](b.dataset.v); } catch (x) { avisar(x.message, true); } finally { b.disabled = false; }
